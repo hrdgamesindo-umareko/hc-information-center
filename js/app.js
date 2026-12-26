@@ -17,6 +17,11 @@
     const t = $('#toast'); t.textContent = msg; t.className = 'show' + (jenis === 'er' ? ' er' : '');
     clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 4500);
   }
+  // Cincin kemajuan: persentase karyawan yang sudah membaca. Keliling lingkaran r=16 adalah 100,53.
+  const cincin = (sudah, total) => {
+    const p = total > 0 ? Math.min(100, Math.round(sudah / total * 100)) : 0;
+    return '<div class="rg" role="img" aria-label="' + p + ' persen karyawan sudah membaca"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="a" cx="22" cy="22" r="16"/><circle class="b" cx="22" cy="22" r="16" stroke-dashoffset="' + (100.53 * (1 - p / 100)).toFixed(2) + '"/></svg><b aria-hidden="true">' + p + '%</b></div>';
+  };
   const setKat = n => { if (n >= 0) document.documentElement.dataset.kat = String(n % 5); else delete document.documentElement.dataset.kat; };
   const katIdx = nama => Math.max(0, (S.data.kategori || []).findIndex(k => k.nama === nama));
   const aktif = i => !i.kedaluwarsa || i.kedaluwarsa >= S.data.hariIni;
@@ -59,7 +64,7 @@
     $('#tabs').innerHTML = [{ singkat: 'Semua' }].concat(d.kategori).map((k, n) => '<button type="button" data-tab="' + (n - 1) + '" class="' + (S.tab === n - 1 ? 'on' : '') + '" aria-pressed="' + (S.tab === n - 1) + '">' + esc(k.singkat) + '</button>').join('');
     renderNews();
     const hidup = d.informasi.filter(aktif), memo = urut(hidup.filter(i => i.penting));
-    $('#memo').innerHTML = memo.map(i => '<div class="memo"><div><b>' + esc(i.judul) + '</b><small>' + esc(i.nomorSurat || 'Tanpa nomor') + ', ' + i.sudahBaca + ' dari ' + d.totalKaryawan + ' karyawan sudah membaca</small></div><a class="btn g s" href="#/berita/' + esc(i.id) + '">Baca</a></div>').join('') || '<span class="muted">Tidak ada memo penting.</span>';
+    $('#memo').innerHTML = memo.map(i => '<div class="memo">' + cincin(i.sudahBaca, d.totalKaryawan) + '<div class="mt"><b>' + esc(i.judul) + '</b><small>' + esc(i.nomorSurat || 'Tanpa nomor') + ', ' + i.sudahBaca + ' dari ' + d.totalKaryawan + ' karyawan sudah membaca</small></div><a class="btn g s" href="#/berita/' + esc(i.id) + '">Baca</a></div>').join('') || '<span class="muted">Tidak ada memo penting.</span>';
     renderCal();
     const st = [['Informasi tayang', hidup.length], ['Memo penting', memo.length], ['Konfirmasi tercatat', d.informasi.reduce((a, i) => a + i.sudahBaca, 0)], ['Di arsip', d.informasi.length - hidup.length], ['Kategori', d.kategori.length]];
     $('#st').innerHTML = st.map((x, n) => '<div class="t' + n + '"><strong>' + x[1] + '</strong>' + x[0] + '</div>').join('');
@@ -77,19 +82,17 @@
       (idOk(i.lampiranId) ? '<p><button type="button" class="btn o" data-prev="' + i.lampiranId + '" data-nm="' + esc(i.lampiranNama) + '">Lihat lampiran: ' + esc(i.lampiranNama) + '</button></p>' : '');
     kf.classList.remove('hid');
     if (!i.penting) { kf.innerHTML = '<span class="muted">Informasi ini tidak memerlukan konfirmasi bacaan.</span>'; return; }
-    const opsi = a => a.map(x => '<option>' + esc(x) + '</option>').join('');
-    kf.innerHTML = '<h2 class="m0">Konfirmasi telah membaca</h2><p class="muted">Isi nomor karyawan dan nama Anda. Data dicocokkan dengan daftar karyawan.</p>' +
-      '<div class="rw"><div><label for="kn">Nomor karyawan</label><input id="kn" inputmode="numeric" autocomplete="off" maxlength="30"></div>' +
-      '<div><label for="km">Nama lengkap</label><input id="km" autocomplete="off" maxlength="100"></div>' +
-      '<div><label for="kc">Counter penempatan</label><select id="kc">' + opsi(S.data.counter) + '</select></div>' +
-      '<div><label for="kj">Jabatan</label><select id="kj">' + opsi(S.data.jabatan) + '</select></div></div>' +
+    kf.innerHTML = '<h2 class="m0">Konfirmasi telah membaca</h2><p class="muted">Isi nama lengkap, counter penempatan, dan jabatan Anda. Data dicocokkan dengan daftar karyawan.</p>' +
+      '<div class="rw"><div><label for="km">Nama lengkap</label><input id="km" autocomplete="off" maxlength="100"></div>' +
+      '<div><label for="kc">Counter penempatan</label><input id="kc" autocomplete="off" maxlength="80"></div>' +
+      '<div><label for="kj">Jabatan</label><input id="kj" autocomplete="off" maxlength="80"></div></div>' +
       '<p><button type="button" class="btn g" data-konf="' + esc(i.id) + '">Saya sudah membaca</button></p><div id="kt" role="alert"></div>';
   }
   async function kirimKonfirmasi(btn) {
-    const nomor = $('#kn').value.trim(), nama = $('#km').value.trim(), o = $('#kt');
-    if (!nomor || !nama) { o.innerHTML = '<div class="nt er">Nomor karyawan dan nama wajib diisi.</div>'; return; }
+    const nama = $('#km').value.trim(), counter = $('#kc').value.trim(), jabatan = $('#kj').value.trim(), o = $('#kt');
+    if (!nama || !counter || !jabatan) { o.innerHTML = '<div class="nt er">Nama lengkap, counter penempatan, dan jabatan wajib diisi.</div>'; return; }
     btn.disabled = true; btn.textContent = 'Mengirim...';
-    const r = await API.post('konfirmasi', { id: btn.dataset.konf, nomor, nama, counter: $('#kc').value, jabatan: $('#kj').value });
+    const r = await API.post('konfirmasi', { id: btn.dataset.konf, nama, counter, jabatan });
     btn.disabled = false; btn.textContent = 'Saya sudah membaca';
     o.innerHTML = '<div class="nt ' + (r.success ? 'ok' : 'er') + '">' + esc(r.message || 'Terjadi kesalahan.') + '</div>';
     if (r.success) muat(true);
